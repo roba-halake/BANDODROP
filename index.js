@@ -103,11 +103,11 @@ async function triggerStkPush(phone, amount, packageName) {
 
 /**
  * ============================================================================
- * @route         POST /api/v1/mpesa/c2b/validation
+ * @route         POST /api/v1/c2b/validation
  * @description   Safaricom Native C2B Validation Webhook
  * ============================================================================
  */
-app.post('/api/v1/mpesa/c2b/validation', (req, res) => {
+app.post('/api/v1/c2b/validation', (req, res) => {
     console.log('📡 [C2B VALIDATION RECEIVED]:', JSON.stringify(req.body, null, 2));
     return res.json({
         ResultCode: 0,
@@ -117,11 +117,11 @@ app.post('/api/v1/mpesa/c2b/validation', (req, res) => {
 
 /**
  * ============================================================================
- * @route         POST /api/v1/mpesa/c2b/confirmation
+ * @route         POST /api/v1/c2b/confirmation
  * @description   Safaricom Native C2B Confirmation Webhook (Offline Buy Goods Flow)
  * ============================================================================
  */
-app.post('/api/v1/mpesa/c2b/confirmation', async (req, res) => {
+app.post('/api/v1/c2b/confirmation', async (req, res) => {
     try {
         const payment = req.body;
         console.log('⚡ [C2B CONFIRMATION RECEIVED]:', JSON.stringify(payment, null, 2));
@@ -152,7 +152,7 @@ app.post('/api/v1/mpesa/c2b/confirmation', async (req, res) => {
         switch (amountPaid) {
             // Flash & Micro Data Deals
             case 20:
-                resourceMetaLog = "1GB (1 Hour) Flash Drop"; 
+                resourceMetaLog = "1GB (1 Hour) Flash Drop";
                 finalValueToDispatch = 20;
                 break;
             case 25:
