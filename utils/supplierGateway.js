@@ -23,41 +23,68 @@ const AfricasTalking = require('africastalking')({
 const airtime = AfricasTalking.AIRTIME;
 
 /**
+ * Normalizes a Kenyan or international MSISDN into +254... E.164 format.
+ *
+ * @param {string} phoneNumber
+ * @returns {string}
+ */
+function formatE164Phone(phoneNumber) {
+    let formatted = phoneNumber ? phoneNumber.toString().trim() : '';
+
+    if (!formatted) {
+        return '';
+    }
+
+    if (formatted.startsWith('0')) {
+        formatted = `+254${formatted.slice(1)}`;
+    } else if (formatted.startsWith('254')) {
+        formatted = `+${formatted}`;
+    } else if (!formatted.startsWith('+')) {
+        formatted = `+${formatted}`;
+    }
+
+    return formatted;
+}
+
+/**
  * Dispatches automated airtime / bundle value to a customer's phone number.
- * 
+ *
  * @param {string} phoneNumber Destination MSISDN (e.g., 0712345678, 254712345678, or +254712345678)
- * @param {number} amount Value to dispatch in KES
+ * @param {number|string} amount Value to dispatch in KES
  * @returns {Promise<{success: boolean, transactionId: string, raw?: object, error?: string}>}
  */
 async function dispatchWholesaleResource(phoneNumber, amount) {
     try {
-        let formattedPhone = phoneNumber ? phoneNumber.toString().trim() : '';
-        
-        // Ensure standard +254... E.164 format for Africa's Talking
-        if (formattedPhone.startsWith('0')) {
-            formattedPhone = `+254${formattedPhone.slice(1)}`;
-        } else if (formattedPhone.startsWith('254')) {
-            formattedPhone = `+${formattedPhone}`;
-        } else if (!formattedPhone.startsWith('+')) {
-            formattedPhone = `+${formattedPhone}`;
+        const formattedPhone = formatE164Phone(phoneNumber);
+        const numericAmount = Number(amount);
+
+        if (!formattedPhone || Number.isNaN(numericAmount) || numericAmount <= 0) {
+            const invalidMsg = `Invalid dispatch parameters: phone=${phoneNumber}, amount=${amount}`;
+            console.error(`❌ [SUPPLIER GATEWAY VALIDATION ERROR]: ${invalidMsg}`);
+            return {
+                success: false,
+                transactionId: `INVALID_${Date.now()}`,
+                error: invalidMsg
+            };
         }
 
-        const valueToDispatch = Number(amount);
-        console.log(`📡 [SUPPLIER GATEWAY]: Initiating Africa's Talking dispatch of KES ${valueToDispatch} to ${formattedPhone}...`);
+        const formattedAmount = numericAmount.toFixed(2);
+        console.log(`📡 [SUPPLIER GATEWAY]: Initiating Africa's Talking dispatch of KES ${formattedAmount} to ${formattedPhone}...`);
 
         const options = {
             recipients: [
                 {
                     phoneNumber: formattedPhone,
                     currencyCode: 'KES',
-                    amount: valueToDispatch
+                    amount: formattedAmount
                 }
             ]
         };
 
         const response = await airtime.send(options);
+        console.log('📦 [SUPPLIER RAW RESPONSE]:', JSON.stringify(response));
 
-        if (response && response.responses && response.responses.length > 0) {
+        if (response && Array.isArray(response.responses) && response.responses.length > 0) {
             const recipientResult = response.responses[0];
 
             if (recipientResult.status === 'Success') {
@@ -67,25 +94,31 @@ async function dispatchWholesaleResource(phoneNumber, amount) {
                     transactionId: recipientResult.transactionId,
                     raw: response
                 };
-            } else {
-                console.error(`⚠️ [SUPPLIER GATEWAY REJECTED]: ${recipientResult.errorMessage || recipientResult.status}`);
-                return {
-                    success: false,
-                    transactionId: `ERR_${Date.now()}`,
-                    error: recipientResult.errorMessage || recipientResult.status,
-                    raw: response
-                };
             }
+
+            const rejectionReason = recipientResult.errorMessage || recipientResult.status || 'Unknown supplier rejection';
+            console.error(`⚠️ [SUPPLIER GATEWAY REJECTED]: ${rejectionReason}`);
+            return {
+                success: false,
+                transactionId: `ERR_${Date.now()}`,
+                error: rejectionReason,
+                raw: response
+            };
         }
 
+        const emptyResponseError = 'Empty or malformed response from Africa\'s Talking Airtime API';
+        console.error(`⚠️ [SUPPLIER GATEWAY WARNING]: ${emptyResponseError}`);
         return {
-            success: true,
-            transactionId: `AT_TXN_${Date.now()}`,
+            success: false,
+            transactionId: `EMPTY_${Date.now()}`,
+            error: emptyResponseError,
             raw: response
         };
-
     } catch (error) {
         console.error('❌ [SUPPLIER GATEWAY CRITICAL ERROR]: Failed to dispatch resource:', error.message);
+        if (error.cause) {
+            console.error('❌ [SUPPLIER GATEWAY CAUSE]:', error.cause);
+        }
         return {
             success: false,
             transactionId: `FAIL_LOG_${Date.now()}`,
