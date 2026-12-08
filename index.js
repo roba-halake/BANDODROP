@@ -235,7 +235,11 @@ app.post('/api/admin/register-c2b', async (req, res) => {
         const result = await registerC2BUrls();
         return res.status(200).json({ status: "success", data: result });
     } catch (error) {
-        return res.status(500).json({ status: "error", message: error.message });
+        return res.status(error.response?.status || 500).json({
+            status: "error",
+            message: error.message,
+            darajaDetails: error.response?.data || null
+        });
     }
 });
 
